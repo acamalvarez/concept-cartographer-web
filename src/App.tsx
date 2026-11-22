@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from "react";
+import { ControlPanel } from "./components/ControlPanel.tsx";
 import { Scene3D } from "./components/Scene3D.tsx";
 import { buildCategoryColorMap } from "./lib/colors.ts";
 import { useCartographerStore } from "./store/useCartographerStore.ts";
@@ -112,6 +113,9 @@ export default function App() {
             onRetry={() => void loadDataset(DEFAULT_DATASET_ID)}
           />
         )}
+      </div>
+      <div className="pointer-events-none fixed top-4 right-4 z-10">
+        <ControlPanel />
       </div>
     </main>
   );

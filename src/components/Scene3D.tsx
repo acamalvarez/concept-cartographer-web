@@ -1,23 +1,47 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { Canvas, type ThreeEvent } from "@react-three/fiber";
+import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
 import { Html, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
-import type { ConceptNode } from "../api/client.ts";
+import type { ConceptNode, Point3D } from "../api/client.ts";
 import { buildCategoryColorMap, DEFAULT_NODE_COLOR } from "../lib/colors.ts";
-import { useCartographerStore } from "../store/useCartographerStore.ts";
+import {
+  useCartographerStore,
+  type ProjectionMode,
+} from "../store/useCartographerStore.ts";
 
 const BACKGROUND_COLOR = "#09090b";
 const NODE_RADIUS = 0.26;
+const DAMPING_RATE = 8;
+const SETTLE_EPSILON_SQ = 1e-5;
+
+const DUMMY_OBJECT = new THREE.Object3D();
+const TARGET_VECTOR = new THREE.Vector3();
+const INSTANCE_COLOR = new THREE.Color();
+
+function getNodePoint(node: ConceptNode, projection: ProjectionMode): Point3D {
+  return node[projection];
+}
+
+function writeInstanceMatrix(
+  mesh: THREE.InstancedMesh,
+  index: number,
+  position: THREE.Vector3,
+) {
+  DUMMY_OBJECT.position.copy(position);
+  DUMMY_OBJECT.updateMatrix();
+  mesh.setMatrixAt(index, DUMMY_OBJECT.matrix);
+}
 
 interface HoverTooltipProps {
   node: ConceptNode;
+  position: Point3D;
   color: string;
 }
 
-function HoverTooltip({ node, color }: HoverTooltipProps) {
+function HoverTooltip({ node, position, color }: HoverTooltipProps) {
   return (
     <Html
-      position={[node.umap.x, node.umap.y + NODE_RADIUS * 1.8, node.umap.z]}
+      position={[position.x, position.y + NODE_RADIUS * 1.8, position.z]}
       center
       style={{ pointerEvents: "none" }}
     >
@@ -41,6 +65,11 @@ interface PointCloudProps {
 
 function PointCloud({ nodes }: PointCloudProps) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
+  const positionsRef = useRef<THREE.Vector3[]>([]);
+  const settledRef = useRef(true);
+
+  const projection = useCartographerStore((s) => s.projection);
+  const prevProjectionRef = useRef(projection);
   const hoveredNodeIndex = useCartographerStore((s) => s.hoveredNodeIndex);
   const setHoveredNodeIndex = useCartographerStore(
     (s) => s.setHoveredNodeIndex,
@@ -55,24 +84,72 @@ function PointCloud({ nodes }: PointCloudProps) {
     const mesh = meshRef.current;
     if (!mesh) return;
 
-    const dummy = new THREE.Object3D();
-    const color = new THREE.Color();
+    const initialProjection = useCartographerStore.getState().projection;
+    const initialPositions: THREE.Vector3[] = [];
 
     nodes.forEach((node, index) => {
-      dummy.position.set(node.umap.x, node.umap.y, node.umap.z);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(index, dummy.matrix);
+      const point = getNodePoint(node, initialProjection);
+      const vector = new THREE.Vector3(point.x, point.y, point.z);
+      initialPositions.push(vector);
+      writeInstanceMatrix(mesh, index, vector);
 
-      color.set(colorMap[node.category] ?? DEFAULT_NODE_COLOR);
-      mesh.setColorAt(index, color);
+      INSTANCE_COLOR.set(colorMap[node.category] ?? DEFAULT_NODE_COLOR);
+      mesh.setColorAt(index, INSTANCE_COLOR);
     });
 
+    positionsRef.current = initialPositions;
+    settledRef.current = true;
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) {
       mesh.instanceColor.needsUpdate = true;
     }
     mesh.computeBoundingSphere();
   }, [nodes, colorMap]);
+
+  useEffect(() => {
+    if (prevProjectionRef.current === projection) return;
+    prevProjectionRef.current = projection;
+    settledRef.current = false;
+    if (meshRef.current) {
+      meshRef.current.boundingSphere = null;
+    }
+  }, [projection]);
+
+  useFrame((_, delta) => {
+    const mesh = meshRef.current;
+    if (!mesh || settledRef.current) return;
+
+    const positions = positionsRef.current;
+    if (positions.length !== nodes.length) return;
+
+    const alpha = 1 - Math.exp(-DAMPING_RATE * delta);
+    let maxDistSq = 0;
+
+    for (let i = 0; i < nodes.length; i++) {
+      const target = getNodePoint(nodes[i], projection);
+      TARGET_VECTOR.set(target.x, target.y, target.z);
+
+      const current = positions[i];
+      current.lerp(TARGET_VECTOR, alpha);
+
+      const distSq = current.distanceToSquared(TARGET_VECTOR);
+      if (distSq > maxDistSq) {
+        maxDistSq = distSq;
+      }
+
+      if (distSq <= SETTLE_EPSILON_SQ) {
+        current.copy(TARGET_VECTOR);
+      }
+      writeInstanceMatrix(mesh, i, current);
+    }
+
+    mesh.instanceMatrix.needsUpdate = true;
+
+    if (maxDistSq <= SETTLE_EPSILON_SQ) {
+      settledRef.current = true;
+      mesh.computeBoundingSphere();
+    }
+  });
 
   useEffect(() => {
     document.body.style.cursor =
@@ -111,6 +188,7 @@ function PointCloud({ nodes }: PointCloudProps) {
       {hoveredNode && (
         <HoverTooltip
           node={hoveredNode}
+          position={getNodePoint(hoveredNode, projection)}
           color={colorMap[hoveredNode.category] ?? DEFAULT_NODE_COLOR}
         />
       )}

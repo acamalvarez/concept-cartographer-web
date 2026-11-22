@@ -1,12 +1,16 @@
 import { create } from "zustand";
 import { fetchDataset, type DatasetResponse } from "../api/client.ts";
 
+export type ProjectionMode = "umap" | "pca";
+
 interface CartographerState {
   dataset: DatasetResponse | null;
   loading: boolean;
   error: string | null;
+  projection: ProjectionMode;
   hoveredNodeIndex: number | null;
   selectedNodeIds: string[];
+  setProjection: (projection: ProjectionMode) => void;
   setHoveredNodeIndex: (index: number | null) => void;
   loadDataset: (id: string) => Promise<void>;
 }
@@ -15,9 +19,11 @@ export const useCartographerStore = create<CartographerState>((set) => ({
   dataset: null,
   loading: false,
   error: null,
+  projection: "umap",
   hoveredNodeIndex: null,
   selectedNodeIds: [],
 
+  setProjection: (projection) => set({ projection }),
   setHoveredNodeIndex: (index) => set({ hoveredNodeIndex: index }),
 
   loadDataset: async (id) => {
