@@ -38,10 +38,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/arithmetic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Arithmetic */
+        post: operations["post_arithmetic_api_arithmetic_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ArithmeticRequest */
+        ArithmeticRequest: {
+            /** Dataset Id */
+            dataset_id: string;
+            /** Positive Ids */
+            positive_ids: string[];
+            /** Negative Ids */
+            negative_ids?: string[];
+            /**
+             * Top K
+             * @default 5
+             */
+            top_k: number;
+            /**
+             * Exclude Inputs
+             * @default true
+             */
+            exclude_inputs: boolean;
+        };
+        /** ArithmeticResponse */
+        ArithmeticResponse: {
+            projected_pca: components["schemas"]["Point3D"];
+            projected_umap: components["schemas"]["Point3D"];
+            /** Neighbors */
+            neighbors: components["schemas"]["NeighborResult"][];
+        };
         /** ConceptNode */
         ConceptNode: {
             /** Id */
@@ -68,6 +111,17 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** NeighborResult */
+        NeighborResult: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Category */
+            category: string;
+            /** Similarity */
+            similarity: number;
         };
         /** Point3D */
         Point3D: {
@@ -149,6 +203,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DatasetResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_arithmetic_api_arithmetic_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArithmeticRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArithmeticResponse"];
                 };
             };
             /** @description Validation Error */

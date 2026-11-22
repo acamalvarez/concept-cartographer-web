@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { ControlPanel } from "./components/ControlPanel.tsx";
+import { EquationBar } from "./components/EquationBar.tsx";
 import { Scene3D } from "./components/Scene3D.tsx";
 import { buildCategoryColorMap } from "./lib/colors.ts";
 import { useCartographerStore } from "./store/useCartographerStore.ts";
@@ -116,6 +117,9 @@ export default function App() {
       </div>
       <div className="pointer-events-none fixed top-4 right-4 z-10">
         <ControlPanel />
+      </div>
+      <div className="pointer-events-none fixed inset-x-0 bottom-4 z-10 flex justify-center px-4">
+        <EquationBar />
       </div>
     </main>
   );

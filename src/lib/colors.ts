@@ -1,14 +1,15 @@
+// Reserved for equation interactions: emerald (+), rose (-), amber/gold (resultant).
 const CATEGORY_PALETTE = [
   "#38bdf8", // sky
-  "#f43f5e", // rose
-  "#f59e0b", // amber
-  "#a78bfa", // violet
-  "#34d399", // emerald
-  "#facc15", // yellow
   "#e879f9", // fuchsia
-  "#22d3ee", // cyan
-  "#fb923c", // orange
-  "#4ade80", // green
+  "#c49a6c", // mocha
+  "#94a3b8", // slate
+  "#a78bfa", // violet
+  "#60a5fa", // blue
+  "#f0abfc", // orchid
+  "#a8a29e", // stone
+  "#818cf8", // indigo
+  "#7dd3fc", // ice
 ] as const;
 
 export const DEFAULT_NODE_COLOR = "#e4e4e7";
