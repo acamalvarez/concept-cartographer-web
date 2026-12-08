@@ -13,6 +13,7 @@ import type {
   ArithmeticResponse,
   ConceptNode,
   Point3D,
+  TopologicalLoop,
 } from "../api/client.ts";
 import { buildCategoryColorMap, DEFAULT_NODE_COLOR } from "../lib/colors.ts";
 import {
@@ -31,6 +32,10 @@ const POSITIVE_COLOR = "#22c55e";
 const NEGATIVE_COLOR = "#f43f5e";
 const RESULTANT_COLOR = "#f59e0b";
 const RESULTANT_GLOW_COLOR = "#fbbf24";
+const LOOP_COLOR = "#38bdf8";
+const LOOP_MIN_OPACITY = 0.35;
+const LOOP_MAX_OPACITY = 0.9;
+const DISABLE_RAYCAST = () => {};
 
 const DUMMY_OBJECT = new THREE.Object3D();
 const TARGET_VECTOR = new THREE.Vector3();
@@ -336,11 +341,180 @@ function ArithmeticOverlay({
   );
 }
 
-interface PointCloudProps {
-  nodes: ConceptNode[];
+function getClosedLoopIndices(
+  nodeIndices: number[],
+  nodeCount: number,
+): number[] {
+  const valid = nodeIndices.filter((idx) => idx >= 0 && idx < nodeCount);
+  if (valid.length < 2) return [];
+  if (valid[0] !== valid[valid.length - 1]) {
+    return [...valid, valid[0]];
+  }
+  return valid;
 }
 
-function PointCloud({ nodes }: PointCloudProps) {
+function computeLoopOpacity(
+  persistence: number,
+  maxPersistence: number,
+): number {
+  const normalized =
+    maxPersistence > 0
+      ? Math.min(1, Math.max(0, persistence / maxPersistence))
+      : 1;
+  return LOOP_MIN_OPACITY + normalized * (LOOP_MAX_OPACITY - LOOP_MIN_OPACITY);
+}
+
+interface TopologyLoopRingProps {
+  closedIndices: number[];
+  nodes: ConceptNode[];
+  projection: ProjectionMode;
+  positionsRef: RefObject<THREE.Vector3[]>;
+  opacity: number;
+}
+
+function TopologyLoopRing({
+  closedIndices,
+  nodes,
+  projection,
+  positionsRef,
+  opacity,
+}: TopologyLoopRingProps) {
+  const lineRef = useRef<ComponentRef<typeof Line>>(null);
+  const coordsRef = useRef<Float32Array>(
+    new Float32Array(closedIndices.length * 3),
+  );
+  const initializedRef = useRef(false);
+
+  const initialPoints = useMemo<[number, number, number][]>(() => {
+    const positions = positionsRef.current;
+    const currentProjection = useCartographerStore.getState().projection;
+    return closedIndices.map((idx) => {
+      const live = positions[idx];
+      if (live) {
+        return [live.x, live.y, live.z];
+      }
+      const fallback = getNodePoint(nodes[idx], currentProjection);
+      return [fallback.x, fallback.y, fallback.z];
+    });
+  }, [closedIndices, nodes, positionsRef]);
+
+  const syncLoop = () => {
+    const line = lineRef.current;
+    if (!line) return;
+
+    const neededLength = closedIndices.length * 3;
+    if (coordsRef.current.length !== neededLength) {
+      coordsRef.current = new Float32Array(neededLength);
+      initializedRef.current = false;
+    }
+
+    const coords = coordsRef.current;
+    const positions = positionsRef.current;
+    let changed = !initializedRef.current;
+
+    for (let i = 0; i < closedIndices.length; i++) {
+      const idx = closedIndices[i];
+      const point = positions[idx] ?? getNodePoint(nodes[idx], projection);
+      const offset = i * 3;
+      if (
+        coords[offset] !== point.x ||
+        coords[offset + 1] !== point.y ||
+        coords[offset + 2] !== point.z
+      ) {
+        coords[offset] = point.x;
+        coords[offset + 1] = point.y;
+        coords[offset + 2] = point.z;
+        changed = true;
+      }
+    }
+
+    if (!changed) return;
+    initializedRef.current = true;
+    line.geometry.setPositions(coords);
+  };
+
+  useLayoutEffect(() => {
+    initializedRef.current = false;
+    syncLoop();
+  });
+
+  useFrame(() => {
+    syncLoop();
+  });
+
+  return (
+    <Line
+      ref={lineRef}
+      points={initialPoints}
+      color={LOOP_COLOR}
+      lineWidth={2}
+      transparent
+      opacity={opacity}
+      depthWrite={false}
+      raycast={DISABLE_RAYCAST}
+    />
+  );
+}
+
+interface TopologyLoopsProps {
+  nodes: ConceptNode[];
+  loops: TopologicalLoop[];
+  projection: ProjectionMode;
+  positionsRef: RefObject<THREE.Vector3[]>;
+}
+
+function TopologyLoops({
+  nodes,
+  loops,
+  projection,
+  positionsRef,
+}: TopologyLoopsProps) {
+  const showTopology = useCartographerStore((s) => s.showTopology);
+  const persistenceThreshold = useCartographerStore(
+    (s) => s.persistenceThreshold,
+  );
+
+  const maxPersistence = useMemo(
+    () => loops.reduce((max, loop) => Math.max(max, loop.persistence), 0),
+    [loops],
+  );
+
+  const visibleRings = useMemo(() => {
+    if (!showTopology) return [];
+    return loops
+      .filter((loop) => loop.persistence >= persistenceThreshold)
+      .map((loop) => ({
+        id: loop.id,
+        closedIndices: getClosedLoopIndices(loop.node_indices, nodes.length),
+        opacity: computeLoopOpacity(loop.persistence, maxPersistence),
+      }))
+      .filter((ring) => ring.closedIndices.length >= 2);
+  }, [showTopology, loops, persistenceThreshold, nodes.length, maxPersistence]);
+
+  if (visibleRings.length === 0) return null;
+
+  return (
+    <group>
+      {visibleRings.map((ring) => (
+        <TopologyLoopRing
+          key={ring.id}
+          closedIndices={ring.closedIndices}
+          nodes={nodes}
+          projection={projection}
+          positionsRef={positionsRef}
+          opacity={ring.opacity}
+        />
+      ))}
+    </group>
+  );
+}
+
+interface PointCloudProps {
+  nodes: ConceptNode[];
+  loops: TopologicalLoop[];
+}
+
+function PointCloud({ nodes, loops }: PointCloudProps) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const positionsRef = useRef<THREE.Vector3[]>([]);
   const settledRef = useRef(true);
@@ -542,6 +716,13 @@ function PointCloud({ nodes }: PointCloudProps) {
         <meshStandardMaterial roughness={0.35} metalness={0.1} />
       </instancedMesh>
 
+      <TopologyLoops
+        nodes={nodes}
+        loops={loops}
+        projection={projection}
+        positionsRef={positionsRef}
+      />
+
       {positiveIndices.map((idx) => (
         <NodeHalo
           key={`pos-halo-${idx}`}
@@ -593,7 +774,11 @@ export function Scene3D() {
         <directionalLight position={[12, 16, 14]} intensity={1.1} />
         <directionalLight position={[-10, -8, -12]} intensity={0.35} />
         {dataset && dataset.nodes.length > 0 && (
-          <PointCloud key={dataset.dataset_id} nodes={dataset.nodes} />
+          <PointCloud
+            key={dataset.dataset_id}
+            nodes={dataset.nodes}
+            loops={dataset.loops}
+          />
         )}
         <OrbitControls makeDefault enableDamping dampingFactor={0.08} />
       </Canvas>

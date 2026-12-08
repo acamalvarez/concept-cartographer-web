@@ -14,6 +14,8 @@ interface CartographerState {
   loading: boolean;
   error: string | null;
   projection: ProjectionMode;
+  showTopology: boolean;
+  persistenceThreshold: number;
   hoveredNodeIndex: number | null;
   positiveIds: string[];
   negativeIds: string[];
@@ -22,11 +24,14 @@ interface CartographerState {
   arithmeticLoading: boolean;
   arithmeticError: string | null;
   setProjection: (projection: ProjectionMode) => void;
+  setShowTopology: (show: boolean) => void;
+  setPersistenceThreshold: (threshold: number) => void;
   setHoveredNodeIndex: (index: number | null) => void;
   setActiveSign: (sign: EquationSign) => void;
   addNodeToEquation: (id: string) => void;
   removeNodeFromEquation: (id: string) => void;
   clearEquation: () => void;
+  setDataset: (dataset: DatasetResponse) => void;
   runArithmetic: () => Promise<void>;
   loadDataset: (id: string) => Promise<void>;
 }
@@ -36,6 +41,8 @@ export const useCartographerStore = create<CartographerState>((set, get) => ({
   loading: false,
   error: null,
   projection: "umap",
+  showTopology: true,
+  persistenceThreshold: 0,
   hoveredNodeIndex: null,
   positiveIds: [],
   negativeIds: [],
@@ -45,6 +52,9 @@ export const useCartographerStore = create<CartographerState>((set, get) => ({
   arithmeticError: null,
 
   setProjection: (projection) => set({ projection }),
+  setShowTopology: (showTopology) => set({ showTopology }),
+  setPersistenceThreshold: (persistenceThreshold) =>
+    set({ persistenceThreshold }),
   setHoveredNodeIndex: (index) => set({ hoveredNodeIndex: index }),
   setActiveSign: (activeSign) => set({ activeSign }),
 
@@ -80,6 +90,20 @@ export const useCartographerStore = create<CartographerState>((set, get) => ({
 
   clearEquation: () =>
     set({
+      positiveIds: [],
+      negativeIds: [],
+      arithmeticResult: null,
+      arithmeticLoading: false,
+      arithmeticError: null,
+    }),
+
+  setDataset: (dataset) =>
+    set({
+      dataset,
+      loading: false,
+      error: null,
+      hoveredNodeIndex: null,
+      persistenceThreshold: 0,
       positiveIds: [],
       negativeIds: [],
       arithmeticResult: null,

@@ -1,11 +1,11 @@
-import { useEffect, useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ControlPanel } from "./components/ControlPanel.tsx";
+import { CustomCorpusModal } from "./components/CustomCorpusModal.tsx";
 import { EquationBar } from "./components/EquationBar.tsx";
 import { Scene3D } from "./components/Scene3D.tsx";
+import { useUrlSync } from "./hooks/useUrlSync.ts";
 import { buildCategoryColorMap } from "./lib/colors.ts";
 import { useCartographerStore } from "./store/useCartographerStore.ts";
-
-const DEFAULT_DATASET_ID = "coffee";
 
 interface LegendItem {
   category: string;
@@ -77,14 +77,12 @@ function StatusBanner({
 }
 
 export default function App() {
+  const initialDatasetId = useUrlSync();
+  const [customModalOpen, setCustomModalOpen] = useState(false);
   const dataset = useCartographerStore((s) => s.dataset);
   const loading = useCartographerStore((s) => s.loading);
   const error = useCartographerStore((s) => s.error);
   const loadDataset = useCartographerStore((s) => s.loadDataset);
-
-  useEffect(() => {
-    void loadDataset(DEFAULT_DATASET_ID);
-  }, [loadDataset]);
 
   const legend = useMemo<LegendItem[]>(() => {
     if (!dataset) return [];
@@ -111,16 +109,20 @@ export default function App() {
           <StatusBanner
             loading={loading}
             error={error}
-            onRetry={() => void loadDataset(DEFAULT_DATASET_ID)}
+            onRetry={() => void loadDataset(initialDatasetId)}
           />
         )}
       </div>
       <div className="pointer-events-none fixed top-4 right-4 z-10">
-        <ControlPanel />
+        <ControlPanel onOpenCustomCorpus={() => setCustomModalOpen(true)} />
       </div>
       <div className="pointer-events-none fixed inset-x-0 bottom-4 z-10 flex justify-center px-4">
         <EquationBar />
       </div>
+      <CustomCorpusModal
+        open={customModalOpen}
+        onClose={() => setCustomModalOpen(false)}
+      />
     </main>
   );
 }
