@@ -110,7 +110,7 @@ frontend/
 └── vite.config.ts
 ```
 
-## Production Build & Deployment
+## Production Build & Deployment (Cloudflare Pages)
 
 Vite inlines `VITE_*` environment variables at build time:
 
@@ -118,4 +118,18 @@ Vite inlines `VITE_*` environment variables at build time:
 VITE_API_URL=https://api.example.com npm run build
 ```
 
-Deploy the generated `dist/` directory to any static hosting provider (Vercel, Netlify, Cloudflare Pages, etc.) and add the deployed frontend origin to the backend's `ALLOWED_ORIGINS` environment variable.
+[`public/_redirects`](public/_redirects) configures SPA fallback routing (`/* /index.html 200`) for Cloudflare Pages.
+
+### Deploying to `https://carto.acalmo.me`
+
+1. In the Cloudflare dashboard, go to **Workers & Pages → Create → Pages → Connect to Git** and select `acamalvarez/concept-cartographer-web`.
+2. Configure build settings:
+   - **Production branch:** `main`
+   - **Root directory:** `/` *(default)*
+   - **Build command:** `npm run build`
+   - **Build output directory:** `dist`
+   - **Environment variables:**
+     - `NODE_VERSION` = `22`
+     - `VITE_API_URL` = `https://<your-cloud-run-service>.a.run.app`
+3. Open **Custom domains → Set up a custom domain** and add `carto.acalmo.me` (creates a `CNAME` record `carto` → `<project>.pages.dev` with automatic TLS).
+4. Ensure the Cloud Run backend's `ALLOWED_ORIGINS` includes `https://carto.acalmo.me`.
