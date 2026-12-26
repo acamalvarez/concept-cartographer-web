@@ -118,8 +118,6 @@ Vite inlines `VITE_*` environment variables at build time:
 VITE_API_URL=https://api.example.com npm run build
 ```
 
-[`public/_redirects`](public/_redirects) configures SPA fallback routing (`/* /index.html 200`) for Cloudflare Pages.
-
 ### Deploying to `https://carto.acalmo.me`
 
 1. In the Cloudflare dashboard, go to **Workers & Pages → Create → Pages → Connect to Git** and select `acamalvarez/concept-cartographer-web`.
